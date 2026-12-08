@@ -3,6 +3,7 @@
 //   * the database (pg_cron -> private.wb_send_feed_reminders -> pg_net) with header x-wb-secret:
 //       { action: 'feed_reminder', feeding_id }  sends the reminder text stored in wb_feed_reminders
 //       { action: 'med_reminder', med_id, due_at } sends the reminder text stored in wb_med_reminders
+//       { action: 'weekly_update', week }          the weekly guide nudge stored in wb_weekly_updates (parents with it on)
 //       { action: 'init' }                         one-time: creates the VAPID key pair inside Vault
 //   * a signed-in parent (Authorization: Bearer <user JWT>): { action: 'test' } sends to their own devices only
 // Secrets (VAPID private key, webhook secret) live in Supabase Vault under wb_ names; nothing secret is in the repo.
@@ -96,6 +97,19 @@ async function medReminder(medId: string, dueAt: string) {
   return { status: 200, body: { recipients: subs.length, ...out } };
 }
 
+// weekly guide nudge: only parents who haven't turned it off in Settings (no prefs row = on)
+async function weeklyUpdate(week: number) {
+  const [r] = await sql`select week, title, body, dry_run from public.wb_weekly_updates where week = ${week}`;
+  if (!r) return { status: 404, body: { error: 'no update for that week' } };
+  const subs = await sql`select s.id, s.endpoint, s.keys from public.wb_push_subscriptions s
+    join public.wb_parents p on p.user_id = s.user_id
+    left join public.wb_parent_prefs pr on pr.user_id = s.user_id
+    where coalesce(pr.weekly_push, true)` as unknown as Sub[];
+  if (r.dry_run) return { status: 200, body: { dry_run: true, would_send: subs.length, title: r.title, message: r.body } };
+  const out = subs.length ? await deliver(subs, { title: r.title, body: r.body, url: `./#/growing/${week}`, tag: 'weekly-update' }, 'weekly-update') : { sent: 0, failed: 0, removed: 0 };
+  return { status: 200, body: { recipients: subs.length, ...out } };
+}
+
 async function userFromToken(token: string): Promise<string | null> {
   const r = await fetch(`${SUPABASE_URL}/auth/v1/user`, { headers: { Authorization: `Bearer ${token}`, apikey: PUBLIC_API_KEY } });
   if (!r.ok) return null;
@@ -116,6 +130,7 @@ Deno.serve(async (req) => {
       if (input.action === 'init') return json(req, 200, await initVapid());
       if (input.action === 'feed_reminder' && input.feeding_id) { const r = await feedReminder(String(input.feeding_id)); return json(req, r.status, r.body); }
       if (input.action === 'med_reminder' && input.med_id && input.due_at) { const r = await medReminder(String(input.med_id), String(input.due_at)); return json(req, r.status, r.body); }
+      if (input.action === 'weekly_update' && Number.isInteger(input.week)) { const r = await weeklyUpdate(input.week); return json(req, r.status, r.body); }
       return json(req, 400, { error: 'unknown action' });
     }
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');

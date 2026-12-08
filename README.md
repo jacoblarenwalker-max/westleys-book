@@ -18,6 +18,16 @@ adds there is prefixed `wb_` / `wb-` and nothing from household-meals was change
   at once with progress (no video). JPEGs are uploaded as the original file (up to 20 MB) with only the
   metadata stripped losslessly (GPS/camera info removed, orientation and color profile kept); HEIC/PNG/WebP
   are converted once to JPEG at quality 0.95, full resolution up to ~16 MP.
+- **Growing** (`guide.js` + `guide.css`): a week-by-week guide for weeks 0–52 (What to expect, What to know,
+  Try this, Checkups & shots, “Call your pediatrician if”, and 2–4 sources per week). Everything is paraphrased
+  from AAP HealthyChildren, CDC, NIH/NICHD Safe to Sleep, NHS, WHO and Mayo Clinic, with links. It's educational
+  only: no doses, no diagnosis, and nothing compares his own data to norms. The current week comes from his birthday
+  and the phone's local date, so it rolls over at midnight on his birth weekday (Sunday). Browse weeks with the
+  arrows, the week strip, or a sideways swipe; `#/growing/N` links to a week. A **This week** card sits under the
+  hero on Memories. A **New** dot (tab + card) shows until each parent opens the new week; it's remembered on the
+  phone and in `wb_parent_prefs.guide_seen_week`, so opening it on one phone clears the dot on the other. To edit
+  the content, change `guide.js` (validate: 3–5 bullets per section, 2–4 sources, every URL checked) and bump the
+  cache version.
 - **Photo viewer** (`viewer.js` + `viewer.css`, shared with the grandparents' page): every photo in the
   timeline in order. Light swipe left/right (or a quick flick) changes photo, the image follows the finger;
   slide down or up to close; pinch or double-tap to zoom, and dragging pans while zoomed. Arrow keys / Escape on
@@ -88,6 +98,8 @@ which is the household-meals look (baby blue band, white cards, beige accents).
 | `wb_letters` | private letters (`written_on`, `body`, author frozen) |
 | `wb_visits`, `wb_growth` (`weight_g`, `length_cm`, `head_cm`), `wb_vaccines`, `wb_questions` | doctor |
 | `wb_push_subscriptions` | one row per phone (each user sees only their own) |
+| `wb_parent_prefs` | one row per parent (own row only): `weekly_push` (default on), `guide_seen_week` |
+| `wb_weekly_updates` | one row per weekly guide push (de-dupe + log; no client access) |
 | `wb_feed_reminders` | one row per feed that got a reminder (de-dupe + log; no client access). The cron was unscheduled; the table stays. |
 
 ## Notifications (Web Push, free)
@@ -96,6 +108,13 @@ Feeding and medication reminder crons (`wb-feed-reminders`, `wb-med-reminders`) 
 were retired. The `wb-push` Edge Function, VAPID keys in Vault, and `wb_push_subscriptions` stay in place so a
 signed-in parent can still send themselves a test from Settings. The reminder functions and history tables were
 not deleted.
+
+**Weekly guide push** (`12_wb_weekly_guide.sql`): the pg_cron job `wb-weekly-update` runs at `0 15,16 * * *` UTC.
+`private.wb_send_weekly_update()` does nothing unless it's 9 AM America/Denver on his birth weekday (weeks 1–52).
+When it is, it logs the week in `wb_weekly_updates` (once per week) and calls `wb-push` with `{action:'weekly_update', week}`.
+That sends “Westley is N weeks old 💙 / Week N: <title>” to parents with notifications on, unless they turned
+**Settings → Weekly guide** off. Test it without sending:
+`select private.wb_send_weekly_update(now(), 'plan', true);` (or `'dry_run'`, then delete that week's `dry_run` row).
 
 iPhone: needs iOS 16.4+. In Safari: Share → **Add to Home Screen**, open **Westley** from the Home Screen, sign in,
 then Settings → **Turn on notifications** → Allow.

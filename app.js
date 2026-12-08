@@ -2,6 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, VAPID_PUBLIC_KEY, PUSH_FUNCTION, PHOTO_BUCKET } from './config.js';
 import { openViewer as openPhotoViewer, closeViewer as closePhotoViewer } from './viewer.js?v=wb12';
 import { createSelect } from './select.js?v=wb12';
+import { WEEKS, SOURCES, CHECKUPS, CLOSING, weekOf } from './guide.js?v=wb13';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
@@ -31,6 +32,7 @@ const S = {
   family: { ...DEFAULT_FAMILY },
   rows: Object.fromEntries(TABLES.map((t) => [t, []])),
   loaded: false,
+  prefs: null,           // my wb_parent_prefs row (weekly push, last guide week opened)
   doctorTab: sessionStorage.getItem('wb-doctor-tab') || 'questions',
 };
 const appEl = document.getElementById('app');
@@ -320,9 +322,12 @@ const ICONS = {
   phone: '<svg class="ico" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>',
   firsts: '<svg class="ico" viewBox="0 0 24 24"><path d="M12 3l2.2 6.6H21l-5.4 4 2.1 6.4L12 16.8 6.3 20l2.1-6.4L3 9.6h6.8z"/></svg>',
   letters: '<svg class="ico" viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="M4 6l8 7 8-7"/></svg>',
+  growing: '<svg class="ico" viewBox="0 0 24 24"><path d="M12 21v-8"/><path d="M12 13C12 8.6 9 6 4.5 6c0 4.2 3 7 7.5 7z"/><path d="M12 15c0-3.9 2.7-6.5 7.5-6.5 0 3.9-2.8 6.5-7.5 6.5z"/></svg>',
+  chevL: '<svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
+  chevR: '<svg class="ico" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>',
 };
 const icon = (name) => h('span', { class: 'ico-wrap', 'aria-hidden': 'true', html: ICONS[name] });
-const TABS = [['photos', 'Memories'], ['firsts', 'Firsts'], ['letters', 'Letters'], ['doctor', 'Doctor']];
+const TABS = [['photos', 'Memories'], ['growing', 'Growing'], ['firsts', 'Firsts'], ['letters', 'Letters'], ['doctor', 'Doctor']];
 
 function route() {
   const v = location.hash.replace(/^#\/?/, '').split('/')[0];
@@ -351,7 +356,8 @@ function topbar(title, sub, action) {
 }
 function tabbar(active) {
   return h('nav', { class: 'tabbar', 'aria-label': 'Main' }, h('div', { class: 'inner' },
-    TABS.map(([k, label]) => h('a', { href: `#/${k}`, class: active === k ? 'active' : '', 'aria-current': active === k ? 'page' : null }, icon(k), h('span', null, label)))));
+    TABS.map(([k, label]) => h('a', { href: `#/${k}`, class: active === k ? 'active' : '', 'aria-current': active === k ? 'page' : null, 'aria-label': k === 'growing' && guideIsNew() ? `${label}, new this week` : null },
+      icon(k), k === 'growing' && guideIsNew() ? h('span', { class: 'new-dot', 'aria-hidden': 'true' }) : null, h('span', null, label)))));
 }
 function mount(view, { title, sub, main, dock, action }) {
   appEl.className = 'app' + (dock ? ' has-dock' : '');
@@ -371,7 +377,7 @@ function render() {
   if (!S.session) return renderAuth();
   if (!S.parent) return renderNotParent();
   const v = route();
-  ({ photos: renderPhotos, firsts: renderFirsts, letters: renderLetters, doctor: renderDoctor, settings: renderSettings })[v]();
+  ({ photos: renderPhotos, growing: renderGrowing, firsts: renderFirsts, letters: renderLetters, doctor: renderDoctor, settings: renderSettings })[v]();
 }
 appEl.addEventListener('focusout', () => setTimeout(() => { if (renderPending) render(); }, 0));
 
@@ -735,7 +741,7 @@ function renderPhotos() {
               h('span', { class: 'mem-cmt' }, nC ? `💬 ${nC}` : '💬'))));
       }));
   });
-  const main = mems.length ? [hero, ...lookbackCards(), ...timeline].filter(Boolean) : [empty];
+  const main = mems.length ? [hero, thisWeekCard(), ...lookbackCards(), ...timeline].filter(Boolean) : [empty, thisWeekCard()].filter(Boolean);
   const dock = h('div', { class: 'dock-row two' },
     h('button', { class: 'side-btn start suggest', onclick: () => pickPhotos((files) => memorySheet(null, files)) }, h('span', { class: 'letter emoji' }, '📷'), h('span', { class: 'lbl' }, 'Add photos')),
     h('button', { class: 'side-btn', onclick: () => memorySheet(null, null) }, h('span', { class: 'letter emoji' }, '✎'), h('span', { class: 'lbl' }, 'Write a note')));
@@ -1203,7 +1209,7 @@ function renderSettings() {
   const helpCard = h('section', { class: 'card stack' }, h('h2', null, 'Install & setup'),
     h('p', { class: 'small muted' }, isStandalone() ? 'You’re using the Home Screen app. Here are the steps if the other phone needs them.' : 'Put Westley on your Home Screen so it opens like an app.'),
     h('button', { class: 'secondary block', onclick: () => installGuide() }, icon('phone'), 'How to install'));
-  mount('settings', { title: 'Settings', sub: `${babyName()}’s Book`, main: [babyCard, notificationsCard(), familyLinkCard(), helpCard, unitsCard, acct] });
+  mount('settings', { title: 'Settings', sub: `${babyName()}’s Book`, main: [babyCard, notificationsCard(), weeklyGuideCard(), familyLinkCard(), helpCard, unitsCard, acct] });
 }
 
 // Grandparents link: a read-only page with Memories only (date, words, photos, who wrote it).
@@ -1217,6 +1223,122 @@ function familyLinkCard() {
     h('div', { class: 'grid2' },
       h('button', { class: 'secondary', onclick: async () => { if (!box.value.startsWith('http')) return; try { await navigator.clipboard.writeText(box.value); toast('Link copied'); } catch { box.select(); } } }, 'Copy link'),
       h('button', { class: 'secondary', onclick: async () => { if (!confirm('Make a new link? The old one will stop working.')) return; const { data, error } = await sb.rpc('wb_rotate_share_link'); if (error) return toast(friendlyError(error), true); box.value = url(data); toast('New link made'); } }, 'Reset link')));
+}
+
+
+/* ================= Growing: the week-by-week guide (static content in guide.js) ================= */
+// Educational only: every week is paraphrased from AAP / CDC / NIH / NHS / WHO / Mayo Clinic, with links.
+// The week rolls over by itself from the birthday (local day). The "New" dot is per parent: it shows until
+// you open the current week, remembered on this phone and in wb_parent_prefs so it follows you between phones.
+const LAST_WEEK = WEEKS.length - 1;
+const guideWeek = () => { const w = weekOf(S.family?.birth_date, new Date()); return w == null || w < 0 ? null : w; };
+const seenKey = () => `wb-guide-seen:${S.session?.user?.id || ''}`;
+function guideSeen() {
+  let local = -1; try { local = Number(localStorage.getItem(seenKey()) ?? -1); } catch { /* ignore */ }
+  return Math.max(Number.isFinite(local) ? local : -1, S.prefs?.guide_seen_week ?? -1);
+}
+function guideIsNew() { const w = guideWeek(); return w != null && w <= LAST_WEEK && guideSeen() < w; }
+async function loadPrefs() {
+  if (!S.session) return;
+  try {
+    const { data, error } = await sb.from('wb_parent_prefs').select('weekly_push, guide_seen_week').eq('user_id', S.session.user.id).maybeSingle();
+    if (error) return;
+    const before = guideIsNew();
+    S.prefs = data || { weekly_push: true, guide_seen_week: null };
+    if (before !== guideIsNew() || route() === 'settings') renderSoon();
+  } catch { /* offline: the phone's copy is enough */ }
+}
+async function savePrefs(patch) {
+  S.prefs = { weekly_push: true, guide_seen_week: null, ...S.prefs, ...patch };
+  const { error } = await sb.from('wb_parent_prefs').upsert({ user_id: S.session.user.id, ...patch, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
+function markGuideSeen(w) {
+  if (guideSeen() >= w) return;
+  try { localStorage.setItem(seenKey(), String(w)); } catch { /* ignore */ }
+  savePrefs({ guide_seen_week: w }).catch(() => {});
+}
+const weekLabel = (w) => (w === 0 ? 'Week 0' : `Week ${w}`);
+function weekDates(w) {
+  const [y, m, d] = S.family.birth_date.split('-').map(Number);
+  const a = new Date(y, m - 1, d + w * 7); const b = new Date(y, m - 1, d + w * 7 + 6);
+  const f = (x) => x.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return `${f(a)} – ${f(b)}`;
+}
+function thisWeekCard() {
+  const w = guideWeek();
+  if (w == null || w > LAST_WEEK) return null;
+  const g = WEEKS[w]; const isNew = guideIsNew();
+  return h('a', { class: 'week-card', href: `#/growing/${w}` },
+    h('div', { class: 'week-card-top' }, icon('growing'), h('span', null, `${weekLabel(w)}: what to expect`), isNew ? h('span', { class: 'new-pill' }, 'New') : null),
+    h('div', { class: 'week-card-title' }, g.title),
+    h('p', { class: 'week-card-teaser' }, g.teaser),
+    h('span', { class: 'week-card-more' }, 'Read this week', icon('chevR')));
+}
+function guideList(title, items, cls = '') {
+  if (!items?.length) return null;
+  return h('section', { class: `card guide-sec ${cls}` }, h('h2', null, title), h('ul', { class: 'guide-list' }, items.map((t) => h('li', null, t))));
+}
+function renderGrowing() {
+  const cur = guideWeek();
+  if (cur == null) {
+    return mount('growing', { title: 'Growing', sub: 'Week by week', main: [h('section', { class: 'hero-card' }, h('div', { class: 'eyebrow' }, 'Week by week'), h('div', { class: 'big small-big' }, 'Add his birthday first'), h('p', { class: 'sub' }, 'The guide follows his age. Set it in Settings.'), h('a', { class: 'week-card-more', href: '#/settings' }, 'Open Settings', icon('chevR')))] });
+  }
+  const param = Number(location.hash.split('/')[2]);
+  const sel = Math.min(LAST_WEEK, Math.max(0, Number.isInteger(param) && location.hash.split('/')[2] !== '' ? param : Math.min(cur, LAST_WEEK)));
+  const g = WEEKS[sel];
+  const isCur = sel === cur;
+  if (isCur) markGuideSeen(cur);
+  const go = (w) => { if (w >= 0 && w <= LAST_WEEK && w !== sel) location.replace(`#/growing/${w}`); };
+  const diff = sel - cur;
+  const when = isCur ? `${babyName()} is ${cur === 0 ? 'brand new' : `${cur} week${cur === 1 ? '' : 's'} old`}` : diff > 0 ? `In ${diff} week${diff === 1 ? '' : 's'}` : `${-diff} week${diff === -1 ? '' : 's'} ago`;
+
+  const strip = h('div', { class: 'week-strip', role: 'tablist', 'aria-label': 'Weeks' },
+    WEEKS.map((x) => h('button', { type: 'button', role: 'tab', 'aria-selected': x.w === sel ? 'true' : 'false', 'aria-label': `${weekLabel(x.w)}${x.w === cur ? ', this week' : ''}`, class: `wk${x.w === sel ? ' on' : ''}${x.w === cur ? ' now' : ''}${x.w < cur ? ' past' : ''}`, onclick: () => go(x.w) }, String(x.w))));
+  const nav = h('div', { class: 'week-nav' },
+    h('button', { type: 'button', class: 'icon week-arrow', 'aria-label': 'Previous week', disabled: sel === 0 ? '' : null, onclick: () => go(sel - 1) }, icon('chevL')),
+    strip,
+    h('button', { type: 'button', class: 'icon week-arrow', 'aria-label': 'Next week', disabled: sel === LAST_WEEK ? '' : null, onclick: () => go(sel + 1) }, icon('chevR')));
+
+  const head = h('section', { class: 'hero-card guide-head' },
+    h('div', { class: 'eyebrow' }, weekLabel(sel), h('span', { class: 'muted' }, ` · ${weekDates(sel)}`), isCur ? h('span', { class: 'chip on' }, 'This week') : null),
+    h('div', { class: 'big small-big' }, g.title),
+    h('p', { class: 'sub' }, g.teaser),
+    h('p', { class: 'guide-when' }, when),
+    isCur ? null : h('button', { type: 'button', class: 'ghost guide-today', onclick: () => go(Math.min(cur, LAST_WEEK)) }, `Back to this week (${cur})`));
+
+  const nextUp = CHECKUPS.find((c) => c.week >= sel);
+  const visitBits = [g.visit, nextUp && nextUp.week !== sel ? `Next usual checkup: ${nextUp.label} (around week ${nextUp.week}). Your pediatrician’s office sets the exact date.` : null].filter(Boolean);
+  const visit = visitBits.length ? h('section', { class: 'card guide-sec visit' }, h('h2', null, 'Checkups & shots'), visitBits.map((t) => h('p', null, t))) : null;
+  const call = g.callIf?.length ? h('section', { class: 'card guide-sec call' }, h('h2', null, 'Call your pediatrician if'), h('ul', { class: 'guide-list' }, g.callIf.map((t) => h('li', null, t)))) : null;
+  const sources = h('section', { class: 'card guide-sec sources' }, h('h2', null, 'Sources'),
+    h('ul', { class: 'src-list' }, g.src.map((k) => SOURCES[k]).filter(Boolean).map((s) => h('li', null, h('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer' }, h('span', { class: 'src-org' }, s.org), s.title)))));
+  const closing = h('section', { class: 'guide-closing' }, h('p', null, CLOSING),
+    h('p', { class: 'small muted' }, 'Educational only, paraphrased from trusted sources like the AAP, CDC, NIH and NHS. It isn’t medical advice. Your pediatrician knows him best.'));
+
+  const body = h('div', { class: 'guide-body' }, head,
+    guideList('What to expect', g.expect, 'expect'), guideList('What to know', g.know, 'know'), guideList('Try this', g.try, 'try'),
+    visit, call, sources, closing);
+  // swipe left/right anywhere on the week to move between weeks (vertical scrolling stays normal)
+  let sx = 0, sy = 0, st = 0;
+  body.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+  body.addEventListener('touchend', (e) => {
+    const t = e.changedTouches[0]; const dx = t.clientX - sx; const dy = t.clientY - sy;
+    if (Date.now() - st < 700 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6) go(sel + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+
+  mount('growing', { title: 'Growing', sub: `${babyName()}’s week by week`, main: [nav, body] });
+  requestAnimationFrame(() => strip.querySelector('.wk.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }));
+}
+function weeklyGuideCard() {
+  const on = S.prefs?.weekly_push !== false;
+  const day = S.family?.birth_date ? new Date(`${S.family.birth_date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' }) : 'week';
+  return h('section', { class: 'card stack' }, h('h2', null, 'Weekly guide'),
+    h('p', { class: 'small muted' }, `A notification each ${day} around 9 AM when a new week starts in Growing. It goes to phones with notifications on.`),
+    seg([['on', 'On'], ['off', 'Off']], on ? 'on' : 'off', async (k) => {
+      try { await savePrefs({ weekly_push: k === 'on' }); toast(k === 'on' ? 'Weekly updates on' : 'Weekly updates off'); } catch (err) { toast(friendlyError(err), true); }
+      render();
+    }));
 }
 
 /* ---------- Web Push ---------- */
@@ -1400,6 +1522,7 @@ async function afterSignIn() {
   render();
   subscribeRealtime();
   flushSoon();
+  loadPrefs();
 }
 async function boot() {
   registerServiceWorker();
@@ -1412,7 +1535,7 @@ async function boot() {
     if ((session?.user?.id || null) !== prev) {
       setTimeout(async () => {
         if (channel) { sb.removeChannel(channel); channel = null; }
-        S.parent = null; S.parents = []; S.loaded = false;
+        S.parent = null; S.parents = []; S.loaded = false; S.prefs = null;
         for (const t of TABLES) S.rows[t] = [];
         if (!session) { outbox = []; saveOutbox(); localStorage.removeItem(CACHE_KEY); render(); return; }
         await afterSignIn();

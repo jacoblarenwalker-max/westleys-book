@@ -1,0 +1,67 @@
+/* Growing: week-by-week guide, the "This week" card on Memories, and the "New" dot. Works in day and night colors. */
+.tabbar a .new-dot {
+  position: absolute; top: 9px; left: 50%; margin-left: 12px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--brick); border: 2px solid var(--surface); z-index: 2;
+}
+[data-theme="night"] .tabbar a .new-dot { background: #E08A6A; }
+
+.week-card {
+  display: grid; gap: 4px; text-decoration: none; color: var(--ink);
+  background: var(--hero-bg); border: 1px solid var(--line-strong); border-left: 5px solid var(--green);
+  border-radius: 18px; padding: 14px 16px 14px 14px; margin-bottom: 16px;
+}
+.week-card:active { transform: scale(.99); }
+.week-card-top { display: flex; align-items: center; gap: 8px; font-size: .875rem; font-weight: 700; color: var(--muted); }
+.week-card-top .ico-wrap { color: var(--green); display: inline-flex; }
+[data-theme="night"] .week-card-top .ico-wrap { color: #6FBF98; }
+.week-card-title { font-size: 1.1875rem; font-weight: 800; letter-spacing: -.015em; color: var(--hero-big); }
+.week-card-teaser { color: var(--muted); font-size: .9375rem; }
+.week-card-more, .guide-head .guide-today { display: inline-flex; align-items: center; gap: 2px; font-weight: 700; font-size: .9375rem; color: var(--accent-text); text-decoration: none; }
+.week-card-more .ico-wrap, .week-card-more .ico { width: 18px; height: 18px; }
+.new-pill {
+  margin-left: auto; font-size: .75rem; font-weight: 800; letter-spacing: .02em; padding: 2px 9px; border-radius: 999px;
+  background: var(--brick); color: #fff;
+}
+[data-theme="night"] .new-pill { background: #E08A6A; color: #1A0E08; }
+
+.week-nav { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 4px; margin-bottom: 12px; }
+.week-arrow { width: 44px; height: 44px; }
+.week-arrow[disabled] { opacity: .35; }
+.week-strip {
+  display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x proximity; padding: 4px 2px 8px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.week-strip::-webkit-scrollbar { display: none; }
+.week-strip .wk {
+  flex: 0 0 auto; min-width: 40px; height: 40px; min-height: 40px; padding: 0 8px; border-radius: 12px; scroll-snap-align: center;
+  background: var(--surface); color: var(--muted); border: 1.5px solid var(--line-strong); font-weight: 700; font-size: .9375rem;
+  position: relative; font-variant-numeric: tabular-nums;
+}
+.week-strip .wk.past { color: var(--faint); background: var(--fill); }
+.week-strip .wk.now { border-color: var(--green); color: var(--ink); }
+.week-strip .wk.now::after {
+  content: ""; position: absolute; bottom: 3px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--green);
+}
+.week-strip .wk.on { background: var(--accent); color: var(--on-accent); border-color: var(--sky-edge); }
+.week-strip .wk.on.now::after { background: var(--on-accent); }
+
+.guide-body { display: grid; gap: 12px; }
+.guide-head .eyebrow { flex-wrap: wrap; }
+.guide-head .eyebrow .chip { margin-left: 4px; }
+.guide-head .guide-when { margin-top: 8px; font-weight: 700; color: var(--green); }
+[data-theme="night"] .guide-head .guide-when { color: #6FBF98; }
+.guide-head .guide-today { margin-top: 6px; padding: 8px 0; min-height: 40px; }
+.card.guide-sec > h2 { font-size: 1.0625rem; margin-bottom: 8px; }
+.guide-list { margin: 0; padding-left: 1.15em; display: grid; gap: 7px; }
+.guide-list li { padding-left: 2px; }
+.guide-list li::marker { color: var(--accent-text); }
+.guide-sec.try { border-left: 4px solid var(--tan-dark); }
+.guide-sec.visit p + p { margin-top: 6px; color: var(--muted); font-size: .9375rem; }
+.guide-sec.call { border-left: 4px solid var(--brick); }
+.guide-sec.call .guide-list li::marker { color: var(--brick); }
+[data-theme="night"] .guide-sec.call { border-left-color: #E08A6A; }
+.src-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.src-list a { display: grid; gap: 1px; text-decoration: none; font-weight: 650; line-height: 1.35; padding: 4px 0; }
+.src-org { font-size: .75rem; font-weight: 800; letter-spacing: .04em; color: var(--muted); }
+.guide-closing { text-align: center; padding: 8px 12px 4px; display: grid; gap: 8px; }
+.guide-closing p:first-child { font-weight: 700; color: var(--ink); }
